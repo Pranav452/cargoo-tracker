@@ -189,7 +189,7 @@ export default function Dashboard() {
 
       try {
         const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-        const res = await fetch(`${API_BASE}/api/track/sea`, {
+        const res = await fetch(`${API_BASE}/api/track/pier2pier`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
