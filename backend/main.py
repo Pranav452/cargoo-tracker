@@ -53,6 +53,7 @@ async def track_pier2pier_batch(requests: List[TrackRequest]):
 
 
 async def _track(request: TrackRequest):
+    print(f"[Track] number={request.number!r} carrier={request.carrier!r}")
     scrape_data = await drive_pier2pier(request.number, request.carrier)
 
     if not scrape_data or not scrape_data.get("raw_data"):

@@ -13,6 +13,8 @@ CARRIER_CODES = {
     "msc":       "MSCU",
     "evergreen": "EGLV",
     "ecu":       "ECUL",
+    "hmm":       "HDMU",
+    "hyundai":   "HDMU",
 }
 
 
@@ -35,6 +37,7 @@ async def drive_pier2pier(container_number: str, carrier: str = ""):
     Note: pier2pier embeds the carrier tracking widget in an iframe — must scan page.frames.
     """
     carrier_code = get_carrier_code(carrier)
+    print(f"[Pier2Pier] carrier={carrier!r} → code={carrier_code!r}")
     if not carrier_code:
         return None
 
@@ -69,7 +72,8 @@ async def drive_pier2pier(container_number: str, carrier: str = ""):
 
             iframe_src = None
             try:
-                await page.wait_for_selector("iframe[src*='Temp_Files']", timeout=30000)
+                # pier2pier can take 60-90s to generate the temp tracking file
+                await page.wait_for_selector("iframe[src*='Temp_Files']", timeout=90000)
                 iframe_src = await page.locator("iframe[src*='Temp_Files']").first.get_attribute("src")
                 if iframe_src and not iframe_src.startswith("http"):
                     iframe_src = "https://www.pier2pier.com" + iframe_src
@@ -77,7 +81,7 @@ async def drive_pier2pier(container_number: str, carrier: str = ""):
                 pass
 
             if iframe_src:
-                await page.goto(iframe_src, wait_until="networkidle", timeout=30000)
+                await page.goto(iframe_src, wait_until="load", timeout=60000)
                 content = (await page.inner_text("body")).strip()
             else:
                 content = (await page.inner_text("body")).strip()
