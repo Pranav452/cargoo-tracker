@@ -7,6 +7,7 @@ from services.ai_service import parse_tracking_data
 from services.date_utils import standardize_date, dates_are_equal, get_date_range
 from services.holiday_utils import get_holidays_between_dates, format_holidays_for_summary
 from services.sea.pier2pier import drive_pier2pier
+from services.air.pier2pier_air import drive_pier2pier_air
 
 app = FastAPI(title="MP Cargo V2.0")
 
@@ -22,6 +23,11 @@ app.add_middleware(
 class TrackRequest(BaseModel):
     number: str
     carrier: str = "Unknown"
+    system_eta: str = "N/A"
+
+
+class AirTrackRequest(BaseModel):
+    mawb: str
     system_eta: str = "N/A"
 
 
@@ -50,6 +56,49 @@ async def track_pier2pier_batch(requests: List[TrackRequest]):
         result["carrier"] = req.carrier
         results.append(result)
     return results
+
+
+@app.post("/api/track/air")
+async def track_air(request: AirTrackRequest):
+    print(f"[Air Track] mawb={request.mawb!r}")
+    scrape_data = await drive_pier2pier_air(request.mawb)
+
+    if not scrape_data:
+        return {
+            "mawb": request.mawb,
+            "status": "Not Found",
+            "live_eta": "N/A",
+            "co2": "N/A",
+            "eta_changed": False,
+            "smart_summary": "No tracking data available on pier2pier.",
+        }
+
+    # Vision result comes back directly from GPT-4o image reading
+    vision = scrape_data.get("vision_result", {})
+    if not vision or vision.get("status") in ("Error", "Not Found", None):
+        return {
+            "mawb": request.mawb,
+            "status": scrape_data.get("status", "Not Found"),
+            "live_eta": "N/A",
+            "co2": "N/A",
+            "eta_changed": False,
+            "smart_summary": "No tracking data available on pier2pier.",
+        }
+
+    live_eta = standardize_date(vision.get("latest_date", "N/A"))
+    eta_changed = not dates_are_equal(request.system_eta, live_eta)
+
+    return {
+        "mawb": request.mawb,
+        "status": vision.get("status", "Unknown"),
+        "live_eta": live_eta,
+        "co2": "N/A",
+        "eta_changed": eta_changed,
+        "smart_summary": vision.get("summary", "No summary available."),
+        "origin": vision.get("origin", "N/A"),
+        "destination": vision.get("destination", "N/A"),
+        "via": vision.get("via", "N/A"),
+    }
 
 
 async def _track(request: TrackRequest):
