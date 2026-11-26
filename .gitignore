@@ -43,3 +43,7 @@ pnpm-debug.log*
 .vscode/
 *.swp
 
+
+# Live tracker artifacts
+backend/test_shots/
+backend/logs/
