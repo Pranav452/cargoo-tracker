@@ -1,4 +1,4 @@
-"""Live carrier tracking: plain Playwright -> screenshot -> GPT-4o vision -> JSON.
+"""Live carrier tracking: plain Playwright -> page text parser (vision fallback) -> JSON.
 
 Politeness / no-evasion rules:
   * one browser job at a time (global lock), never two concurrent hits on a site;
@@ -128,18 +128,23 @@ async def scrape(spec: CarrierSpec, number: str) -> dict:
                     await browser.close()
         finally:
             _last_hit[spec.key] = time.monotonic()
-    try:
-        v = await _extract(png, re.sub(r"\s+", " ", text), number, spec.label)
-        v["_extractor"] = "vision"
-        return v
-    except Exception as e:
-        parser = PARSERS.get(spec.key)
-        if not parser:
-            raise
-        print(f"[Live] vision extraction failed ({type(e).__name__}); using {spec.key} text parser")
-        v = parser(text, number)
-        v["_extractor"] = "text"
-        return v
+    # Text first (free, fast, exact). Vision only when no parser exists or it found nothing.
+    parser = PARSERS.get(spec.key)
+    if parser:
+        try:
+            v = parser(text, number)
+            if v.get("found") and (v.get("live_eta") or v.get("events")):
+                v["_extractor"] = "text"
+                return v
+            print(f"[Live] {spec.key} text parser found nothing; falling back to vision")
+        except Exception as e:
+            print(f"[Live] {spec.key} text parser failed ({type(e).__name__}); falling back to vision")
+    if not os.getenv("OPENAI_API_KEY"):
+        raise RuntimeError(f"No text result for {spec.label} and vision disabled (no OPENAI_API_KEY)")
+    v = await _extract(png, re.sub(r"\s+", " ", text), number, spec.label)
+    v["_extractor"] = "vision"
+    print(f"[Live] {spec.key} {number}: used vision fallback")
+    return v
 
 
 def _iso(v) -> Optional[str]:
